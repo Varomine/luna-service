@@ -1,0 +1,32 @@
+{
+    "sourceName": "Fairy Anime",
+    "iconUrl": "https://fairyanime.net/assets/image/logo.png",
+    "author": {
+        "name": "Varomine",
+        "icon": "https://avatars.githubusercontent.com/Varomine"
+    },
+    "version": "1.0.0",
+    "language": "Thai",
+    "languageType": [
+        "Dubbed",
+        "Subbed"
+    ],
+    "streamType": "Multi-Server HLS",
+    "quality": "1080p HD",
+    "baseUrl": "https://fairyanime.net/",
+    "searchBaseUrl": "https://fairyanime.net/",
+    "scriptUrl": "https://raw.githubusercontent.com/Varomine/luna-service/main/fairyanime/fairyanime.js",
+    "type": "anime",
+    "asyncJS": true,
+    "softsub": true,
+    "downloadSupport": true,
+    "supportsSora": true,
+    "supportsLuna": true,
+    "supportsMojuru": true,
+    "supportsDartotsu": true,
+    "supportsAnymex": true,
+    "supportsTsumi": true,
+    "supportsHiyoku": true,
+    "supportsShirox": true,
+    "supportsEclipse": true
+}
