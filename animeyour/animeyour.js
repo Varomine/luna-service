@@ -1,23 +1,41 @@
 /**
- * Animeyour Extension Module for Luna / Sora / Dartotsu / Mojuru / Anymex
+ * Animeyour Extension Module for Luna / Sora / Shirox / Dartotsu / Mojuru / Anymex
  * Author: Varomine
- * Site: https://anime-your.com/
+ * Site: https://anime-you.com/
  * Stream Type: Multi-Server Master HLS 1080p (Server 1 & Server 2)
- * Version: 1.0.2
+ * Version: 1.0.3
  */
 
+const BASE_URL = "https://anime-you.com";
 const DEFAULT_HEADERS = {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1",
-    "Referer": "https://anime-your.com/"
+    "Referer": "https://anime-you.com/"
 };
+
+function normalizeHeaders(customHeaders) {
+    const merged = Object.assign({}, DEFAULT_HEADERS);
+    if (typeof customHeaders === "string" && customHeaders.length > 0) {
+        merged["Referer"] = encodeURI(customHeaders);
+    } else if (customHeaders && typeof customHeaders === "object") {
+        for (const key of Object.keys(customHeaders)) {
+            const val = customHeaders[key];
+            if (val !== undefined && val !== null) {
+                merged[key] = key.toLowerCase() === "referer" ? encodeURI(String(val)) : String(val);
+            }
+        }
+    }
+    return merged;
+}
 
 async function httpGet(url, headers = DEFAULT_HEADERS) {
     try {
+        const finalHeaders = normalizeHeaders(headers);
+        const target = encodeURI(url);
         let res;
         if (typeof fetchv2 !== "undefined") {
-            res = await fetchv2(url, headers);
+            res = await fetchv2(target, finalHeaders, "GET", null);
         } else if (typeof fetch !== "undefined") {
-            res = await fetch(url, { headers: headers });
+            res = await fetch(target, { headers: finalHeaders });
         }
         if (!res) return null;
 
@@ -37,11 +55,11 @@ async function httpGet(url, headers = DEFAULT_HEADERS) {
 async function searchResults(keyword) {
     try {
         const query = keyword ? keyword.trim() : "";
-        let targetUrl = "https://anime-your.com/";
+        let targetUrl = `${BASE_URL}/`;
 
         if (query !== "") {
             const formattedQuery = encodeURIComponent(query).replace(/%20/g, "+");
-            targetUrl = `https://anime-your.com/?s=${formattedQuery}`;
+            targetUrl = `${BASE_URL}/?s=${formattedQuery}`;
         }
 
         const html = await httpGet(targetUrl);
@@ -58,8 +76,8 @@ async function searchResults(keyword) {
             const articleHtml = match[0];
             const inner = match[1];
 
-            const linkMatch = articleHtml.match(/<h3 class=["']film-name["']>[\s\S]*?<a[^>]+href=["'](https:\/\/anime-your\.com\/[a-zA-Z0-9_-]+\/?)["']/i) ||
-                              articleHtml.match(/<a[^>]+href=["'](https:\/\/anime-your\.com\/(?!category|lang|air|studio|schedule|tag|page)[a-zA-Z0-9_-]+\/?)["']/i);
+            const linkMatch = articleHtml.match(/<h3 class=["']film-name["']>[\s\S]*?<a[^>]+href=["'](https?:\/\/anime-you\.com\/[^"'?#]+)["']/i) ||
+                              articleHtml.match(/<a[^>]+href=["'](https?:\/\/anime-you\.com\/(?!category|lang|air|studio|schedule|tag|page)[^"'?#]+)["']/i);
             if (!linkMatch) continue;
 
             const href = linkMatch[1];
@@ -70,7 +88,7 @@ async function searchResults(keyword) {
             let title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, "").trim() : "";
             if (!title) continue;
 
-            const imgMatch = articleHtml.match(/<img[^>]+(?:data-src|src)=["'](https:\/\/anime-your\.com\/wp-content\/uploads\/[^"']+)["']/i) ||
+            const imgMatch = articleHtml.match(/<img[^>]+(?:data-src|src)=["'](https?:\/\/anime-you\.com\/wp-content\/uploads\/[^"']+)["']/i) ||
                              articleHtml.match(/<img[^>]+(?:data-src|src)=["']([^"']+)["']/i);
             let image = "";
             if (imgMatch) {
@@ -115,7 +133,7 @@ async function extractDetails(url) {
                           html.match(/<meta name="description" content="([^"]+)"/i);
         let description = "รับชมอนิเมะออนไลน์ฟรี ซับไทย พากย์ไทย ที่ Animeyour";
         if (descMatch) {
-            description = descMatch[1] ? descMatch[1].trim() : descMatch[0].replace(/<[^>]+>/g, "").trim();
+            description = descMatch[1] ? descMatch[1].replace(/<[^>]+>/g, "").trim() : descMatch[0].replace(/<[^>]+>/g, "").trim();
         }
 
         const yearMatch = html.match(/\b(202\d|201\d)\b/);
@@ -164,7 +182,7 @@ async function extractEpisodes(url) {
 
         const episodes = [];
         const seenHrefs = new Set();
-        const epRegex = /<a[^>]+href=["'](https:\/\/anime-your\.com\/ep\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+        const epRegex = /<a[^>]+href=["'](https?:\/\/anime-you\.com\/ep\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
         let match;
 
         while ((match = epRegex.exec(searchScope)) !== null) {
@@ -268,7 +286,7 @@ async function extractStreamUrl(url) {
         let server2Embed = "";
         const s2Match = html.match(/data-id=["'](https?:[^\s"'<>]+abcdxzy[^\s"'<>]+)["']/i) ||
                         html.match(/data-id=["'](https?:[^\s"'<>]+embed2[^\s"'<>]+)["']/i) ||
-                        html.match(/<div id="server-2"[\s\S]*?data-id=["']([^"']+)["']/i);
+                        html.match(/<div[^>]*id=["']server-2["'][\s\S]*?data-id=["']([^"']+)["']/i);
         if (s2Match) {
             server2Embed = s2Match[1];
         }

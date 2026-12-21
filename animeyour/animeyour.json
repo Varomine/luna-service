@@ -5,7 +5,7 @@
         "name": "Varomine",
         "icon": "https://avatars.githubusercontent.com/Varomine"
     },
-    "version": "1.0.2",
+    "version": "1.0.3",
     "language": "Thai",
     "languageType": [
         "Dubbed",
@@ -13,8 +13,8 @@
     ],
     "streamType": "Multi-Server HLS",
     "quality": "Master HLS 1080p",
-    "baseUrl": "https://anime-your.com/",
-    "searchBaseUrl": "https://anime-your.com/",
+    "baseUrl": "https://anime-you.com/",
+    "searchBaseUrl": "https://anime-you.com/",
     "scriptUrl": "https://raw.githubusercontent.com/Varomine/luna-service/main/animeyour/animeyour.js",
     "type": "anime",
     "asyncJS": true,
