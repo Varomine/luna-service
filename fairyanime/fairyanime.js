@@ -2,8 +2,8 @@
  * Fairy Anime Extension Module for Shirox / Sora / Luna / Dartotsu / Mojuru / Anymex
  * Author: Varomine
  * Site: https://fairyanime.net/
- * Stream Type: Server 2 (Abyss via Shirox Cloudflare Verification + networkFetch) with Main Server HLS Fallback
- * Version: 1.0.0
+ * Stream Type: Server 2 (Abyss via Shirox Cloudflare Verification + networkFetch)
+ * Version: 1.0.1
  */
 
 const BASE_URL = "https://fairyanime.net";
@@ -373,9 +373,10 @@ async function extractStreamUrl(url) {
         const seenUrls = new Set();
         let hitCloudflareOnAbyss = false;
 
-        // ── 1. Server 2 (Abyss via playback/y -> player.marimo.me -> abysscdn.com) ──
+        // ── Server 2 Only (Abyss via playback/y -> player.marimo.me -> abysscdn.com) ──
         try {
             const pb2Url = `${webmainapp}playback/y/${pbId}/`;
+            console.warn("[FairyAnime] Step 1 pb2Url=" + pb2Url);
             const pb2Html = await httpGet(pb2Url, playerBaseUrl);
 
             let marimoUrl = null;
@@ -385,6 +386,7 @@ async function extractStreamUrl(url) {
                     marimoUrl = decodeHtmlEntities(marimoMatch[1]);
                 }
             }
+            console.warn("[FairyAnime] Step 2 marimoUrl=" + (marimoUrl || "NONE"));
 
             let abyssUrl = null;
             if (marimoUrl) {
@@ -401,19 +403,23 @@ async function extractStreamUrl(url) {
                     abyssUrl = decodeHtmlEntities(directAbyssMatch[1]);
                 }
             }
+            console.warn("[FairyAnime] Step 3 abyssUrl=" + (abyssUrl || "NONE"));
 
             if (abyssUrl) {
-                // Step 1a: Request Abyss via fetchv2 so Shirox detects Cloudflare Turnstile
-                // and presents the built-in user "Verify" button when unverified.
+                // Step 3a: Request Abyss via fetchv2 so Shirox detects Cloudflare Turnstile
+                // and shows the built-in user "Verify" button when unverified.
                 const abyssRes = await httpGetFull(abyssUrl, {
                     "Referer": "https://player.marimo.me/"
                 });
+                console.warn("[FairyAnime] Step 4 abyss fetchv2 status=" + abyssRes.status + " len=" + abyssRes.text.length + " head=" + abyssRes.text.replace(/\s+/g, " ").substring(0, 180));
 
                 if (isCloudflareChallenge(abyssRes.status, abyssRes.text)) {
                     hitCloudflareOnAbyss = true;
+                    console.warn("[FairyAnime] Step 4b Cloudflare challenge detected on Abyss -> returning empty so Shirox shows Verify button");
                 } else {
-                    // Step 1b: Parse direct media URLs from verified HTML response
+                    // Step 4c: Parse direct media URLs from verified HTML response
                     const htmlStreams = extractDirectMediaUrls(abyssRes.text);
+                    console.warn("[FairyAnime] Step 5 htmlStreams=" + htmlStreams.length);
                     for (const sUrl of htmlStreams) {
                         if (seenUrls.has(sUrl)) continue;
                         seenUrls.add(sUrl);
@@ -428,10 +434,11 @@ async function extractStreamUrl(url) {
                         });
                     }
 
-                    // Step 1c: If Shirox's networkFetch WKWebView sniffer is available and no direct
+                    // Step 4d: If Shirox's networkFetch WKWebView sniffer is available and no direct
                     // stream was found in raw HTML, capture live media requests from Abyss player.
                     if (streams.length === 0 && typeof networkFetch === "function") {
                         try {
+                            console.warn("[FairyAnime] Step 6 calling networkFetch on " + abyssUrl);
                             const nf = await networkFetch(abyssUrl, {
                                 timeoutSeconds: 12,
                                 headers: {
@@ -441,25 +448,30 @@ async function extractStreamUrl(url) {
                                 returnCookies: true
                             });
 
-                            if (nf && Array.isArray(nf.requests)) {
-                                for (const reqItem of nf.requests) {
-                                    const reqUrl = typeof reqItem === "string" ? reqItem : (reqItem && reqItem.url ? reqItem.url : "");
-                                    if (!reqUrl) continue;
-                                    if (/\.(m3u8|mp4)(\?|$)/i.test(reqUrl) || /\/master\.m3u8|\/playlist\.m3u8|\/index\.m3u8/i.test(reqUrl)) {
-                                        if (/ufazeed|hydra888|googles\.video|cdend\.com/i.test(reqUrl)) continue;
-                                        if (seenUrls.has(reqUrl)) continue;
-                                        seenUrls.add(reqUrl);
-                                        streams.push({
-                                            title: "FairyAnime • Server 2 (Abyss)",
-                                            streamUrl: reqUrl,
-                                            url: reqUrl,
-                                            headers: {
-                                                "User-Agent": DEFAULT_HEADERS["User-Agent"],
-                                                "Referer": "https://abysscdn.com/"
-                                            }
-                                        });
-                                    }
+                            const reqList = (nf && Array.isArray(nf.requests)) ? nf.requests : [];
+                            console.warn("[FairyAnime] Step 6b networkFetch success=" + (nf && nf.success) + " totalReqs=" + reqList.length);
+                            const reqUrls = [];
+                            for (const reqItem of reqList) {
+                                const reqUrl = typeof reqItem === "string" ? reqItem : (reqItem && reqItem.url ? reqItem.url : "");
+                                if (!reqUrl) continue;
+                                reqUrls.push(reqUrl);
+                                if (/\.(m3u8|mp4)(\?|$)/i.test(reqUrl) || /\/master\.m3u8|\/playlist\.m3u8|\/index\.m3u8/i.test(reqUrl)) {
+                                    if (/ufazeed|hydra888|googles\.video|cdend\.com/i.test(reqUrl)) continue;
+                                    if (seenUrls.has(reqUrl)) continue;
+                                    seenUrls.add(reqUrl);
+                                    streams.push({
+                                        title: "FairyAnime • Server 2 (Abyss)",
+                                        streamUrl: reqUrl,
+                                        url: reqUrl,
+                                        headers: {
+                                            "User-Agent": DEFAULT_HEADERS["User-Agent"],
+                                            "Referer": "https://abysscdn.com/"
+                                        }
+                                    });
                                 }
+                            }
+                            if (streams.length === 0) {
+                                console.warn("[FairyAnime] Step 6c captured URLs sample: " + reqUrls.slice(0, 15).join(" | "));
                             }
 
                             if (streams.length === 0 && nf && nf.html) {
@@ -486,48 +498,6 @@ async function extractStreamUrl(url) {
             }
         } catch (err2) {
             console.error("[FairyAnime] Server 2 error: " + err2.message);
-        }
-
-        // If Server 2 hit Cloudflare Turnstile, return empty streams immediately so Shirox
-        // displays the orange "Blocked by Cloudflare -> Verify" button for the user to tap.
-        if (hitCloudflareOnAbyss && streams.length === 0) {
-            return JSON.stringify({
-                streams: [],
-                url: "",
-                streamUrl: "",
-                subtitle: ""
-            });
-        }
-
-        // ── 2. Server 1 Fallback (Main Server HLS via playback/v -> anime.tonytonychopper.net) ──
-        try {
-            const pb1Url = `${webmainapp}playback/v/${pbId}/`;
-            const pb1Html = await httpGet(pb1Url, playerBaseUrl);
-            const iframeMatch = pb1Html
-                ? pb1Html.match(/<iframe[^>]+src=["'](https?:\/\/anime\.tonytonychopper\.net\/v2\/[a-zA-Z0-9_-]+)["']/i)
-                : null;
-
-            if (iframeMatch) {
-                const codeMatch = iframeMatch[1].match(/\/v2\/([a-zA-Z0-9_-]+)/);
-                if (codeMatch) {
-                    const hlsMasterUrl = `https://anime.tonytonychopper.net/file2/${codeMatch[1]}/`;
-                    if (!seenUrls.has(hlsMasterUrl)) {
-                        seenUrls.add(hlsMasterUrl);
-                        streams.push({
-                            title: "FairyAnime • Server 1 (Main HLS)",
-                            streamUrl: hlsMasterUrl,
-                            url: hlsMasterUrl,
-                            headers: {
-                                "User-Agent": DEFAULT_HEADERS["User-Agent"],
-                                "Referer": "https://anime.tonytonychopper.net/",
-                                "Accept": "*/*"
-                            }
-                        });
-                    }
-                }
-            }
-        } catch (err1) {
-            console.error("[FairyAnime] Server 1 fallback error: " + err1.message);
         }
 
         const primaryStream = streams.length > 0 ? streams[0].streamUrl : "";
